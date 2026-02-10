@@ -38,10 +38,18 @@ impl Example {
     }
 
     pub fn get(&self, key: &str, default: Option<&str>) -> Value {
-        self.data
-            .get(key)
-            .unwrap_or(&default.unwrap_or_default().to_string().into())
-            .clone()
+        match self.data.get(key) {
+            Some(v) => v.clone(),
+            None => match default {
+                Some(d) => Value::String(d.to_string()),
+                None => Value::String(String::new()),
+            },
+        }
+    }
+
+    /// Returns a reference to the value without cloning, if present.
+    pub fn get_ref(&self, key: &str) -> Option<&Value> {
+        self.data.get(key)
     }
 
     pub fn keys(&self) -> Vec<String> {
@@ -80,23 +88,25 @@ impl Example {
     }
 
     pub fn without(&self, keys: Vec<String>) -> Self {
+        use std::collections::HashSet;
+        let exclude: HashSet<&str> = keys.iter().map(|s| s.as_str()).collect();
         Self {
             data: self
                 .data
                 .iter()
-                .filter(|(key, _)| !keys.contains(key))
+                .filter(|(key, _)| !exclude.contains(key.as_str()))
                 .map(|(k, v)| (k.clone(), v.clone()))
                 .collect(),
             input_keys: self
                 .input_keys
                 .iter()
-                .filter(|key| !keys.contains(key))
+                .filter(|key| !exclude.contains(key.as_str()))
                 .cloned()
                 .collect(),
             output_keys: self
                 .output_keys
                 .iter()
-                .filter(|key| !keys.contains(key))
+                .filter(|key| !exclude.contains(key.as_str()))
                 .cloned()
                 .collect(),
             node_id: self.node_id,
