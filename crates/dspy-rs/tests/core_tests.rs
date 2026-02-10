@@ -162,7 +162,7 @@ mod predict_error_tests {
 
 mod parse_error_tests {
     use super::*;
-    use dspy_rs::core::errors::JsonishError;
+    use dspy_rs::JsonishError;
 
     #[test]
     fn missing_field_field_extraction() {
@@ -191,7 +191,7 @@ mod parse_error_tests {
             field: "count".to_string(),
             expected_type: "i64".to_string(),
             raw_text: "abc".to_string(),
-            source: JsonishError(anyhow::anyhow!("not a number")),
+            source: JsonishError::from(anyhow::anyhow!("not a number")),
         };
         assert_eq!(err.field(), Some("count"));
         assert_eq!(err.fields(), vec!["count"]);
@@ -1153,16 +1153,24 @@ mod prediction_tests {
     fn set_lm_usage_updates_and_returns_clone() {
         let mut pred = make_prediction(vec![("a", "1")]);
         let usage = make_lm_usage(100, 200);
+
+        // set_lm_usage mutates self and returns a clone
         let returned = pred.set_lm_usage(usage);
-
-        // The original is mutated
-        assert_eq!(pred.lm_usage.prompt_tokens, 100);
-        assert_eq!(pred.lm_usage.completion_tokens, 200);
-        assert_eq!(pred.lm_usage.total_tokens, 300);
-
-        // The returned clone has the same values
         assert_eq!(returned.lm_usage.prompt_tokens, 100);
         assert_eq!(returned.lm_usage.completion_tokens, 200);
+        assert_eq!(returned.lm_usage.total_tokens, 300);
+    }
+
+    #[test]
+    fn set_lm_usage_mutates_in_place() {
+        let mut pred = make_prediction(vec![("a", "1")]);
+        let usage = make_lm_usage(50, 75);
+        let _ = pred.set_lm_usage(usage);
+
+        // The original should also be updated
+        assert_eq!(pred.lm_usage.prompt_tokens, 50);
+        assert_eq!(pred.lm_usage.completion_tokens, 75);
+        assert_eq!(pred.lm_usage.total_tokens, 125);
     }
 
     #[test]
