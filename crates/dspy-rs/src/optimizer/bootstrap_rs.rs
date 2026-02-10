@@ -44,9 +44,6 @@ struct CandidateProgram {
 ///     .build();
 /// optimizer.compile(&mut module, trainset).await?;
 /// ```
-/// Short alias for `BootstrapFewShotWithRandomSearch`.
-pub type BootstrapRS = BootstrapFewShotWithRandomSearch;
-
 #[derive(Builder)]
 pub struct BootstrapFewShotWithRandomSearch {
     /// Number of candidate programs to generate and evaluate
@@ -260,6 +257,9 @@ impl Optimizer for BootstrapFewShotWithRandomSearch {
         Ok(())
     }
 }
+
+/// Short alias for [`BootstrapFewShotWithRandomSearch`].
+pub type BootstrapRS = BootstrapFewShotWithRandomSearch;
 
 // ============================================================================
 // Tests

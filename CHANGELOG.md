@@ -76,6 +76,12 @@ Branch: `claude/dspy-rust-feature-parity-G4hUn`
 
 - **`input_from_example` / `prediction_from_output` were private**: Made `pub(crate)` so BestOfN and Refine can properly bridge the typed/untyped gap in their `Module::forward` implementations.
 
+- **Refine feedback function received wrong output on non-best attempts**: When the current attempt scored lower than the previous best, the feedback function received the _previous best's_ output paired with the _current attempt's_ score. Fixed by generating feedback before updating best_result.
+
+- **`BootstrapRS` type alias didn't exist**: All documentation referenced `BootstrapRS` but only `BootstrapFewShotWithRandomSearch` was defined. Added `pub type BootstrapRS = BootstrapFewShotWithRandomSearch;`.
+
+- **ChainOfThought docstring incorrectly claimed it adds a `reasoning` output field**: The implementation only prepends a CoT instruction; it does not modify the signature's output fields. Corrected the docstring.
+
 ### Code Quality
 
 - Added type aliases (`ConstraintFn`, `MetricFn`, `RewardFn`, `FeedbackFn`) to satisfy clippy `type_complexity` lint for complex function pointer types in assertions.rs, best_of_n.rs, and refine.rs.

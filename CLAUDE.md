@@ -17,7 +17,7 @@ DSRs/
 │   │   │   ├── core/       # Core abstractions (LM, Module, Signature, errors)
 │   │   │   ├── data/       # Data structures (Example, Prediction, DataLoader)
 │   │   │   ├── evaluate/   # Evaluation framework (Evaluator trait, metrics, feedback)
-│   │   │   ├── optimizer/  # Optimizers (COPRO, MIPROv2, GEPA, Pareto)
+│   │   │   ├── optimizer/  # Optimizers (LabeledFewShot, BootstrapFewShot, BootstrapRS, COPRO, MIPROv2, GEPA, Pareto)
 │   │   │   ├── predictors/ # Predict, ChainOfThought, ReAct, BestOfN, Refine, Ensemble, Retrieve
 │   │   │   ├── trace/      # DAG tracing system (context, dag, executor, value)
 │   │   │   └── utils/      # Utilities (init_tracing)
