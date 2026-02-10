@@ -212,7 +212,8 @@ impl ChatAdapter {
             instruction.to_string()
         };
 
-        let mut indented = String::new();
+        let line_count = instruction.lines().count();
+        let mut indented = String::with_capacity(instruction.len() + 9 * line_count);
         for line in instruction.lines() {
             indented.push('\n');
             indented.push_str("        ");
@@ -341,7 +342,8 @@ impl ChatAdapter {
             signature.instruction().clone()
         };
 
-        let mut indented = String::new();
+        let line_count = instruction.lines().count();
+        let mut indented = String::with_capacity(instruction.len() + 9 * line_count);
         for line in instruction.lines() {
             indented.push('\n');
             indented.push_str("        ");

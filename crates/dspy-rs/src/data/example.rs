@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{collections::HashMap, ops::Index};
+use std::{collections::HashMap, collections::HashSet, ops::Index};
 
 #[derive(Serialize, Deserialize, Default, Debug, Clone)]
 pub struct Example {
@@ -20,9 +20,9 @@ impl Example {
         let output_keys = if !output_keys.is_empty() {
             output_keys
         } else if !input_keys.is_empty() {
+            let input_set: HashSet<&str> = input_keys.iter().map(|s| s.as_str()).collect();
             data.keys()
-                // ...
-                .filter(|key| !input_keys.contains(key))
+                .filter(|key| !input_set.contains(key.as_str()))
                 .cloned()
                 .collect()
         } else {
@@ -62,20 +62,21 @@ impl Example {
 
     pub fn set_input_keys(&mut self, keys: Vec<String>) {
         self.input_keys = keys;
-
+        let input_set: HashSet<&str> = self.input_keys.iter().map(|s| s.as_str()).collect();
         self.output_keys = self
             .data
             .keys()
-            .filter(|key| !self.input_keys.contains(key))
+            .filter(|key| !input_set.contains(key.as_str()))
             .cloned()
             .collect();
     }
 
     pub fn with_input_keys(&self, keys: Vec<String>) -> Self {
+        let key_set: HashSet<&str> = keys.iter().map(|s| s.as_str()).collect();
         let output_keys = self
             .data
             .keys()
-            .filter(|key| !keys.contains(key))
+            .filter(|key| !key_set.contains(key.as_str()))
             .cloned()
             .collect();
 
