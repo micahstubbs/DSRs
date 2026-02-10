@@ -123,32 +123,21 @@ impl<S: Signature> Refine<S> {
                     let score = (self.reward_fn)(&call_result.output);
                     debug!(attempt, score, threshold = self.threshold, "attempt scored");
 
-                    if score > best_score {
-                        best_score = score;
-                        best_result = Some(call_result);
-                        trace!(attempt, score, "new best result");
-                    }
-
-                    // If the score meets the threshold, stop early.
+                    // If the score meets the threshold, accept and stop early.
                     if score >= self.threshold {
                         debug!(attempt, score, "threshold met, stopping early");
+                        best_score = score;
+                        best_result = Some(call_result);
                         break;
                     }
 
-                    // Generate feedback for the next attempt (unless this is
-                    // the last iteration).
+                    // Generate feedback for the next attempt BEFORE potentially
+                    // moving call_result into best_result. This ensures the
+                    // feedback function always receives the CURRENT attempt's
+                    // output paired with the CURRENT attempt's score.
                     if attempt < total_attempts - 1 {
                         let feedback = match &self.feedback_fn {
-                            Some(f) => {
-                                // Re-score through the best_result reference;
-                                // the output was already stored above so we
-                                // retrieve it from the best_result if this
-                                // attempt was the best. Otherwise, re-extract
-                                // output from the most recent call_result via
-                                // the score we already have.
-                                let output_ref = best_result.as_ref().unwrap();
-                                (f)(&output_ref.output, score)
-                            }
+                            Some(f) => (f)(&call_result.output, score),
                             None => Self::default_feedback(score, self.threshold, attempt + 1),
                         };
                         accumulated_feedback.push_str(&format!(
@@ -157,6 +146,13 @@ impl<S: Signature> Refine<S> {
                             feedback
                         ));
                         trace!(attempt, "feedback appended");
+                    }
+
+                    // Track the best result seen so far.
+                    if score > best_score {
+                        best_score = score;
+                        best_result = Some(call_result);
+                        trace!(attempt, score, "new best result");
                     }
                 }
                 Err(err) => {

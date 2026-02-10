@@ -10,17 +10,20 @@ use rig::tool::ToolDyn;
 
 use super::predict::Predict;
 
-/// Chain-of-Thought predictor that extends a signature with a `reasoning` field.
+/// Chain-of-Thought predictor that wraps a signature with step-by-step reasoning.
 ///
-/// Mirrors Python DSPy's `dspy.ChainOfThought` module. Automatically injects
-/// a `reasoning` output field before the signature's declared outputs so the LM
-/// is prompted to think step-by-step before committing to the final answer.
+/// Mirrors Python DSPy's `dspy.ChainOfThought` module. Prepends a "Think step
+/// by step" instruction to the signature's base instruction, prompting the LM
+/// to reason before producing the final answer. The output still conforms to
+/// the original signature's declared fields.
+///
+/// To capture the reasoning text as a separate field, include a `reasoning`
+/// field in your `#[derive(Signature)]` struct.
 ///
 /// # Usage
 /// ```ignore
 /// let cot = ChainOfThought::<MySignature>::new();
 /// let result = cot.call(input).await?;
-/// println!("Reasoning: {}", result.reasoning);
 /// println!("Answer: {}", result.answer);
 /// ```
 pub struct ChainOfThought<S: Signature> {

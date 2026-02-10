@@ -262,7 +262,7 @@ See `examples/08-optimize-mipro.rs` for a complete example (requires `parquet` f
 
 **LabeledFewShot** - Direct labeled demo selection (no LM calls)
 ```rust
-let optimizer = LabeledFewShot::new(5); // k=5 demos
+let optimizer = LabeledFewShot::builder().k(5).build();
 optimizer.compile(&mut module, train_examples).await?;
 ```
 
@@ -414,7 +414,7 @@ use dspy_rs::{Retrieve, InMemoryRetriever};
 
 let retriever = InMemoryRetriever::new(corpus);
 let retrieve = Retrieve::new(retriever, 5);
-let result = retrieve.forward(inputs).await?;
+let result = retrieve.forward(&inputs).await?;
 ```
 
 ### Runtime Assertions (Self-Correcting Pipelines)
