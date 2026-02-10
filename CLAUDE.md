@@ -18,7 +18,7 @@ DSRs/
 │   │   │   ├── data/       # Data structures (Example, Prediction, DataLoader)
 │   │   │   ├── evaluate/   # Evaluation framework (Evaluator trait, metrics, feedback)
 │   │   │   ├── optimizer/  # Optimizers (COPRO, MIPROv2, GEPA, Pareto)
-│   │   │   ├── predictors/ # Predict<S>, LegacyPredict
+│   │   │   ├── predictors/ # Predict, ChainOfThought, ReAct, BestOfN, Refine, Ensemble, Retrieve
 │   │   │   ├── trace/      # DAG tracing system (context, dag, executor, value)
 │   │   │   └── utils/      # Utilities (init_tracing)
 │   │   └── examples/       # Runnable examples (01-simple through 12-tracing)
@@ -77,8 +77,25 @@ cargo doc --no-deps
 - `Module::forward_untyped(BamlValue) -> Result<BamlValue>` (for optimizers)
 - `Optimizable` trait: exposes parameters for optimizer manipulation
 - `Evaluator` trait: `metric(example, prediction) -> f32` with batched evaluation
+- Module trait is NOT dyn-compatible (uses async fn in trait)
+- `BoxModule` closure type in ensemble for dynamic dispatch
+
+### Predictors / Modules
+- `Predict<S>`: Core typed predictor with `call()` and `call_with_meta()`
+- `ChainOfThought<S>`: Wraps Predict with step-by-step reasoning instruction
+- `BestOfN<S>`: Generates N candidates, selects highest-scoring via metric
+- `Refine<S>`: Iterative refinement with reward function and threshold
+- `ReAct`: Reasoning+Acting agent loop with tool calling
+- `Ensemble`: Multi-module voting/selection (MajorityVote, BestScore, Custom)
+- `Retrieve`: Retrieval-augmented generation with pluggable backends
+- `RuntimeAssert<S>`: Hard constraints with backtracking retry
+- `RuntimeSuggest<S>`: Soft constraints with warning logging
+- `Saveable`: Module state persistence (save/load to JSON)
 
 ### Optimizers
+- `LabeledFewShot`: Direct labeled demo selection (no LM calls)
+- `BootstrapFewShot`: Trace-based demo bootstrapping
+- `BootstrapRS`: Random search over bootstrapped demo sets
 - `COPRO`: Iterative prompt refinement
 - `MIPROv2`: LLM-guided multi-prompt instruction proposal
 - `GEPA`: Genetic evolutionary prompt algorithm with LLM-as-judge

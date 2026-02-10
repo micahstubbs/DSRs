@@ -17,18 +17,18 @@ DSRs has successfully implemented the core architecture and several key features
 
 | Python DSPy Module | Status in DSRs | Priority |
 |---|---|---|
-| `dspy.ChainOfThought` | **MISSING** - No dedicated CoT module; only `#[Signature(cot)]` attribute hint exists in README but no implementation found | High |
+| `dspy.ChainOfThought` | **IMPLEMENTED** - `ChainOfThought<S>` wraps Predict with CoT instruction | ~~High~~ Done |
 | `dspy.ProgramOfThought` | **MISSING** - No code-execution-based reasoning module | Medium |
-| `dspy.ReAct` | **MISSING** - No Reasoning+Acting agent module (tools exist on Predict but no ReAct loop) | High |
+| `dspy.ReAct` | **IMPLEMENTED** - `ReAct` module with tool calling and thought/action/observation loop | ~~High~~ Done |
 | `dspy.MultiChainComparison` | **MISSING** - No multi-chain comparison module | Medium |
 | `dspy.RLM` (Recursive Language Model) | **MISSING** - No recursive context exploration | Low |
 | `dspy.CodeAct` | **MISSING** - No code action module | Medium |
 | `dspy.Reasoning` | **MISSING** - No native reasoning model support | Low |
 | `dspy.Parallel` | **PARTIAL** - `Module::batch()` provides concurrent execution but no `Parallel` module for composing different modules concurrently | Medium |
-| `dspy.BestOfN` | **MISSING** - No best-of-N selection module | High |
-| `dspy.Refine` | **MISSING** - No iterative refinement with feedback module | High |
-| `dspy.Ensemble` | **MISSING** - No ensemble/voting module | Medium |
-| `dspy.Retrieve` | **MISSING** - No retrieval module or retrieval model integrations | Medium |
+| `dspy.BestOfN` | **IMPLEMENTED** - `BestOfN<S>` with metric scoring and builder pattern | ~~High~~ Done |
+| `dspy.Refine` | **IMPLEMENTED** - `Refine<S>` with reward function, threshold, and feedback | ~~High~~ Done |
+| `dspy.Ensemble` | **IMPLEMENTED** - `Ensemble` with MajorityVote, BestScore, Custom reduce strategies | ~~Medium~~ Done |
+| `dspy.Retrieve` | **IMPLEMENTED** - `Retrieve` module with `RetrieverBackend` trait and `InMemoryRetriever` | ~~Medium~~ Done |
 
 ### 2.2 Existing Modules (Implemented)
 
@@ -49,9 +49,9 @@ DSRs has successfully implemented the core architecture and several key features
 
 | Python DSPy Optimizer | Status in DSRs | Priority |
 |---|---|---|
-| `LabeledFewShot` | **MISSING** - No simple labeled few-shot optimizer | High |
-| `BootstrapFewShot` | **MISSING** - No trace-based few-shot bootstrapping | High |
-| `BootstrapFewShotWithRandomSearch` | **MISSING** - No random search over bootstrapped demos | High |
+| `LabeledFewShot` | **IMPLEMENTED** - `LabeledFewShot` optimizer with configurable k | ~~High~~ Done |
+| `BootstrapFewShot` | **IMPLEMENTED** - `BootstrapFewShot` with trace-based bootstrapping | ~~High~~ Done |
+| `BootstrapFewShotWithRandomSearch` | **IMPLEMENTED** - `BootstrapRS` with random search over bootstrapped sets | ~~High~~ Done |
 | `BootstrapFewShotWithOptuna` | **MISSING** - No Bayesian optimization for demo selection | Medium |
 | `KNNFewShot` | **MISSING** - No nearest-neighbor demo selection | Low |
 | `SIMBA` | **MISSING** - No stochastic introspective mini-batch optimizer | Medium |
@@ -96,13 +96,13 @@ DSRs has successfully implemented the core architecture and several key features
 
 ## 5. Assertion / Constraint Gaps
 
-### 5.1 Missing Assertion Features
+### 5.1 ~~Missing~~ Assertion Features (Now Implemented)
 
 | Python DSPy Feature | Status in DSRs | Priority |
 |---|---|---|
-| `dspy.Assert` (runtime hard constraint with backtracking) | **MISSING** - `#[assert(...)]` exists at parse time but no runtime backtracking/retry | High |
-| `dspy.Suggest` (runtime soft constraint with feedback) | **MISSING** - `#[check(...)]` exists at parse time but no runtime suggestion/retry | Medium |
-| Backtracking handler | **MISSING** - No automatic retry with constraint feedback | High |
+| `dspy.Assert` (runtime hard constraint with backtracking) | **IMPLEMENTED** - `RuntimeAssert<S>` with constraint checking and retry | ~~High~~ Done |
+| `dspy.Suggest` (runtime soft constraint with feedback) | **IMPLEMENTED** - `RuntimeSuggest<S>` with soft constraint logging | ~~Medium~~ Done |
+| Backtracking handler | **IMPLEMENTED** - Built into `RuntimeAssert` with configurable max_retries | ~~High~~ Done |
 
 ### 5.2 Existing Constraint Support
 
@@ -174,10 +174,10 @@ DSRs has successfully implemented the core architecture and several key features
 
 | Python DSPy Feature | Status in DSRs | Priority |
 |---|---|---|
-| `module.save(path)` (JSON) | **MISSING** - No program serialization | High |
-| `module.load(path)` (JSON) | **MISSING** - No program deserialization | High |
+| `module.save(path)` (JSON) | **IMPLEMENTED** - `Saveable` trait with JSON serialization | ~~High~~ Done |
+| `module.load(path)` (JSON) | **IMPLEMENTED** - `Saveable` trait with JSON deserialization | ~~High~~ Done |
 | Pickle-based save/load | **N/A** - Not applicable to Rust | N/A |
-| Save/restore optimized state | **MISSING** | High |
+| Save/restore optimized state | **IMPLEMENTED** - `ModuleState` / `PredictorState` / `DemoState` | ~~High~~ Done |
 
 ---
 
@@ -230,25 +230,25 @@ DSRs has successfully implemented the core architecture and several key features
 
 ## 14. Priority Summary
 
-### Critical (Must implement for feature parity)
+### Critical (Must implement for feature parity) - ALL DONE
 
-1. **ChainOfThought module** - The most-used DSPy module after Predict
-2. **ReAct module** - Essential agent pattern
-3. **BestOfN module** - Key refinement pattern
-4. **Refine module** - Iterative improvement with feedback
-5. **LabeledFewShot optimizer** - Simplest optimizer, foundation for others
-6. **BootstrapFewShot optimizer** - Core bootstrapping algorithm
-7. **BootstrapFewShotWithRandomSearch optimizer** - Most recommended optimizer
-8. **Module save/load** - Program persistence
-9. **Runtime assertions with backtracking** - Self-correcting pipelines
+1. ~~**ChainOfThought module**~~ - DONE: `ChainOfThought<S>`
+2. ~~**ReAct module**~~ - DONE: `ReAct`
+3. ~~**BestOfN module**~~ - DONE: `BestOfN<S>`
+4. ~~**Refine module**~~ - DONE: `Refine<S>`
+5. ~~**LabeledFewShot optimizer**~~ - DONE: `LabeledFewShot`
+6. ~~**BootstrapFewShot optimizer**~~ - DONE: `BootstrapFewShot`
+7. ~~**BootstrapFewShotWithRandomSearch optimizer**~~ - DONE: `BootstrapRS`
+8. ~~**Module save/load**~~ - DONE: `Saveable` trait
+9. ~~**Runtime assertions with backtracking**~~ - DONE: `RuntimeAssert<S>` / `RuntimeSuggest<S>`
 
-### Important (Should implement)
+### Important (Should implement) - PARTIALLY DONE
 
 10. **ProgramOfThought module** - Code-based reasoning
 11. **MultiChainComparison module** - Multi-chain selection
 12. **CodeAct module** - Code action execution
-13. **Ensemble module** - Program ensembling
-14. **Retrieve module** - Retrieval-augmented generation
+13. ~~**Ensemble module**~~ - DONE: `Ensemble` with reduce strategies
+14. ~~**Retrieve module**~~ - DONE: `Retrieve` with `RetrieverBackend` trait
 15. **SIMBA optimizer** - Stochastic introspective optimization
 16. **BootstrapFewShotWithOptuna optimizer** - Bayesian demo selection
 17. **Parallel module** - Multi-module concurrent execution
