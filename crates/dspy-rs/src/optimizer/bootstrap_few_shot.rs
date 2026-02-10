@@ -1,8 +1,8 @@
 use crate::{Evaluator, Example, Module, Optimizable, Optimizer, Prediction};
 use anyhow::Result;
 use bon::Builder;
-use rand::seq::SliceRandom;
 use rand::SeedableRng;
+use rand::seq::SliceRandom;
 use tracing::{debug, info, warn};
 
 // ============================================================================
@@ -67,11 +67,7 @@ pub struct BootstrapFewShot {
 
 impl BootstrapFewShot {
     /// Runs the module on each training example and collects scored traces.
-    async fn generate_traces<M>(
-        &self,
-        module: &M,
-        trainset: &[Example],
-    ) -> Vec<BootstrappedDemo>
+    async fn generate_traces<M>(&self, module: &M, trainset: &[Example]) -> Vec<BootstrappedDemo>
     where
         M: Module + Evaluator,
     {
@@ -132,12 +128,7 @@ impl BootstrapFewShot {
                     data.insert(key.clone(), value.clone());
                 }
                 let input_keys = demo.example.input_keys.clone();
-                let output_keys: Vec<String> = demo
-                    .prediction
-                    .data
-                    .keys()
-                    .cloned()
-                    .collect();
+                let output_keys: Vec<String> = demo.prediction.data.keys().cloned().collect();
                 Example::new(data, input_keys, output_keys)
             })
             .collect()
@@ -197,7 +188,11 @@ impl Optimizer for BootstrapFewShot {
 
         // Run multiple rounds of trace generation
         for round in 0..self.max_rounds {
-            info!(round = round + 1, total = self.max_rounds, "bootstrap round");
+            info!(
+                round = round + 1,
+                total = self.max_rounds,
+                "bootstrap round"
+            );
 
             let round_traces = self.generate_traces(module, &trainset).await;
 
@@ -251,7 +246,10 @@ impl Optimizer for BootstrapFewShot {
         let mut final_demos = bootstrapped_examples;
         final_demos.extend(labeled_demos);
 
-        debug!(total_demos = final_demos.len(), "combined demonstration set");
+        debug!(
+            total_demos = final_demos.len(),
+            "combined demonstration set"
+        );
 
         // Set demos on every predictor in the module
         let predictor_names: Vec<String> = module.parameters().keys().cloned().collect();
@@ -417,9 +415,7 @@ mod tests {
 
     #[test]
     fn test_sample_labeled_demos_zero() {
-        let optimizer = BootstrapFewShot::builder()
-            .max_labeled_demos(0)
-            .build();
+        let optimizer = BootstrapFewShot::builder().max_labeled_demos(0).build();
 
         let trainset = make_trainset(10);
         let demos = optimizer.sample_labeled_demos(&trainset);

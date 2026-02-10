@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use std::path::Path;
 use tracing::debug;
 
-use crate::core::MetaSignature;
 use crate::Example;
+use crate::core::MetaSignature;
 
 /// Serializable representation of a module's optimized state.
 ///

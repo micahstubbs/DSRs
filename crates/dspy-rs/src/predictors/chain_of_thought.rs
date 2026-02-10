@@ -2,11 +2,9 @@ use anyhow::Result;
 use std::marker::PhantomData;
 use std::sync::Arc;
 
-use crate::core::{Module, Optimizable, Signature};
-use crate::{
-    BamlType, BamlValue, CallResult, Example, PredictError, Prediction,
-};
 use crate::core::MetaSignature;
+use crate::core::{Module, Optimizable, Signature};
+use crate::{BamlType, BamlValue, CallResult, Example, PredictError, Prediction};
 use indexmap::IndexMap;
 use rig::tool::ToolDyn;
 
@@ -164,14 +162,14 @@ impl<S: Signature> ChainOfThoughtBuilder<S> {
     }
 
     pub fn build(self) -> ChainOfThought<S> {
-        let cot_instruction = self.instruction_override.unwrap_or_else(|| {
-            ChainOfThought::<S>::cot_instruction()
-        });
+        let cot_instruction = self
+            .instruction_override
+            .unwrap_or_else(|| ChainOfThought::<S>::cot_instruction());
 
         let predict_builder = Predict::<S>::builder()
             .instruction(cot_instruction)
             .with_demos(self.demos)
-            .with_tools(self.tools.into_iter().map(Arc::from).collect::<Vec<_>>());
+            .with_tools(self.tools);
 
         ChainOfThought {
             inner: predict_builder.build(),

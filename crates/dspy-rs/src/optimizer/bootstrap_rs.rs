@@ -1,8 +1,8 @@
 use crate::{Evaluator, Example, Module, Optimizable, Optimizer};
 use anyhow::Result;
 use bon::Builder;
-use rand::seq::SliceRandom;
 use rand::SeedableRng;
+use rand::seq::SliceRandom;
 use tracing::{debug, info, warn};
 
 use super::bootstrap_few_shot::BootstrapFewShot;
@@ -85,12 +85,7 @@ impl BootstrapFewShotWithRandomSearch {
 
     /// Evaluates the current state of the module on a random subset of the
     /// trainset, returning the average metric score.
-    async fn evaluate_candidate<M>(
-        &self,
-        module: &M,
-        trainset: &[Example],
-        seed: u64,
-    ) -> f32
+    async fn evaluate_candidate<M>(&self, module: &M, trainset: &[Example], seed: u64) -> f32
     where
         M: Module + Evaluator,
     {

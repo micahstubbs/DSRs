@@ -7,13 +7,16 @@ use crate::{BamlType, PredictError};
 
 use super::predict::Predict;
 
+/// Type alias for a boxed constraint function to reduce type complexity.
+type ConstraintFn<S> = Box<dyn Fn(&S) -> ConstraintCheck + Send + Sync>;
+
 /// A runtime assertion that can trigger backtracking (retry with feedback).
 ///
 /// Mirrors Python DSPy's `dspy.Assert` mechanism. When a constraint fails,
 /// the module retries with feedback about what went wrong.
 pub struct RuntimeAssert<S: Signature> {
     inner: Predict<S>,
-    constraints: Vec<Box<dyn Fn(&S) -> ConstraintCheck + Send + Sync>>,
+    constraints: Vec<ConstraintFn<S>>,
     max_retries: usize,
 }
 
@@ -71,7 +74,30 @@ impl<S: Signature> RuntimeAssert<S> {
         for attempt in 0..=self.max_retries {
             debug!(attempt, "assertion attempt");
 
-            let result = self.inner.call(input.clone()).await?;
+            // On the first attempt, use the original predictor.
+            // On retries, create a new predictor with feedback in the instruction
+            // so the LM can correct its output.
+            let result = if attempt == 0 || feedback_messages.is_empty() {
+                self.inner.call(input.clone()).await?
+            } else {
+                let base_instruction = S::instruction();
+                let feedback_text = feedback_messages
+                    .iter()
+                    .enumerate()
+                    .map(|(i, msg)| format!("- Constraint {}: {}", i + 1, msg))
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                let retry_instruction = format!(
+                    "{base_instruction}\n\n\
+                     ## Previous attempt failed the following constraints:\n\
+                     {feedback_text}\n\n\
+                     Please correct your output to satisfy all constraints."
+                );
+                let retry_predict = Predict::<S>::builder()
+                    .instruction(retry_instruction)
+                    .build();
+                retry_predict.call(input.clone()).await?
+            };
 
             // Check all constraints
             let mut all_passed = true;
@@ -91,26 +117,20 @@ impl<S: Signature> RuntimeAssert<S> {
             }
 
             if all_passed {
-                debug!(
-                    attempts = attempt + 1,
-                    "all constraints passed"
-                );
+                debug!(attempts = attempt + 1, "all constraints passed");
                 return Ok(result);
             }
 
-            feedback_messages.extend(new_feedback);
+            // Replace feedback with latest failures (not cumulative, to avoid
+            // overwhelming the prompt)
+            feedback_messages = new_feedback;
 
             if attempt < self.max_retries {
                 debug!(
                     attempt,
                     feedback_count = feedback_messages.len(),
-                    "retrying with feedback"
+                    "retrying with constraint feedback injected into prompt"
                 );
-                // The feedback is logged but in a real implementation would be
-                // injected into the prompt for the next attempt. Since we can't
-                // easily modify the prompt mid-flight without a mutable borrow
-                // on the Predict, we log it and retry (the cache bypass via
-                // different behavior will naturally get a different response).
             }
 
             last_error = Some(feedback_messages.clone());
@@ -128,9 +148,7 @@ impl<S: Signature> RuntimeAssert<S> {
                 message: format!(
                     "All {} retries exhausted. Constraint failures: {}",
                     self.max_retries,
-                    last_error
-                        .unwrap_or_default()
-                        .join("; ")
+                    last_error.unwrap_or_default().join("; ")
                 ),
                 source: None,
             },
@@ -144,7 +162,7 @@ impl<S: Signature> RuntimeAssert<S> {
 /// but does not trigger backtracking.
 pub struct RuntimeSuggest<S: Signature> {
     inner: Predict<S>,
-    suggestions: Vec<Box<dyn Fn(&S) -> ConstraintCheck + Send + Sync>>,
+    suggestions: Vec<ConstraintFn<S>>,
     _marker: PhantomData<S>,
 }
 

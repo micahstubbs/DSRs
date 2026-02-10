@@ -272,14 +272,26 @@ impl ChatAdapter {
             // Handle schema as either string or JSON object
             if let Some(s) = schema.as_str() {
                 if !s.is_empty() {
-                    let _ = write!(field_structure, "\t# note: the value you produce must adhere to the JSON schema: {s}");
+                    let _ = write!(
+                        field_structure,
+                        "\t# note: the value you produce must adhere to the JSON schema: {s}"
+                    );
                 } else if data_type != "String" {
-                    let _ = write!(field_structure, "\t# note: the value you produce must be a single {data_type} value");
+                    let _ = write!(
+                        field_structure,
+                        "\t# note: the value you produce must be a single {data_type} value"
+                    );
                 }
             } else if schema.is_object() || schema.is_array() {
-                let _ = write!(field_structure, "\t# note: the value you produce must adhere to the JSON schema: {schema}");
+                let _ = write!(
+                    field_structure,
+                    "\t# note: the value you produce must adhere to the JSON schema: {schema}"
+                );
             } else if data_type != "String" {
-                let _ = write!(field_structure, "\t# note: the value you produce must be a single {data_type} value");
+                let _ = write!(
+                    field_structure,
+                    "\t# note: the value you produce must be a single {data_type} value"
+                );
             }
 
             field_structure.push_str("\n\n");

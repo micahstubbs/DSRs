@@ -5,11 +5,12 @@ use std::sync::Arc;
 use tracing::{debug, trace};
 
 use crate::core::{MetaSignature, Module, Optimizable, Signature};
-use crate::{
-    BamlType, BamlValue, CallResult, Example, PredictError, Prediction,
-};
+use crate::{BamlType, BamlValue, CallResult, Example, PredictError, Prediction};
 
 use super::predict::Predict;
+
+/// Type alias for a shared metric function to reduce type complexity.
+type MetricFn<S> = Arc<dyn Fn(&S) -> f32 + Send + Sync>;
 
 /// Best-of-N predictor that runs a module N times and selects the best result.
 ///
@@ -27,7 +28,7 @@ use super::predict::Predict;
 /// ```
 pub struct BestOfN<S: Signature> {
     inner: Predict<S>,
-    metric_fn: Arc<dyn Fn(&S) -> f32 + Send + Sync>,
+    metric_fn: MetricFn<S>,
     n: usize,
     _marker: PhantomData<S>,
 }
@@ -59,10 +60,7 @@ impl<S: Signature> BestOfN<S> {
             tracing_graph = crate::trace::is_tracing()
         )
     )]
-    pub async fn call_with_meta(
-        &self,
-        input: S::Input,
-    ) -> Result<CallResult<S>, PredictError>
+    pub async fn call_with_meta(&self, input: S::Input) -> Result<CallResult<S>, PredictError>
     where
         S: Clone,
         S::Input: BamlType + Clone,
@@ -98,23 +96,16 @@ impl<S: Signature> BestOfN<S> {
 
         match best_result {
             Some(result) => {
-                debug!(
-                    best_score,
-                    "best-of-n selection complete"
-                );
+                debug!(best_score, "best-of-n selection complete");
                 Ok(result)
             }
-            None => {
-                Err(last_error.unwrap_or_else(|| {
-                    PredictError::Lm {
-                        source: crate::LmError::Provider {
-                            provider: "best_of_n".to_string(),
-                            message: "all candidates failed".to_string(),
-                            source: None,
-                        },
-                    }
-                }))
-            }
+            None => Err(last_error.unwrap_or_else(|| PredictError::Lm {
+                source: crate::LmError::Provider {
+                    provider: "best_of_n".to_string(),
+                    message: "all candidates failed".to_string(),
+                    source: None,
+                },
+            })),
         }
     }
 }
@@ -135,14 +126,33 @@ where
         )
     )]
     async fn forward(&self, inputs: Example) -> Result<Prediction> {
-        self.inner.forward(inputs).await
+        // Convert Example to typed input, then use the typed call_with_meta
+        // which runs all N candidates and selects the best.
+        let typed_input = super::predict::input_from_example::<S>(&inputs)?;
+        let call_result = self
+            .call_with_meta(typed_input)
+            .await
+            .map_err(|err| anyhow::anyhow!(err))?;
+        let (_, output) = call_result.output.into_parts();
+        super::predict::prediction_from_output::<S>(
+            &output,
+            call_result.lm_usage,
+            call_result.node_id,
+        )
     }
 
     async fn forward_untyped(
         &self,
         input: BamlValue,
     ) -> std::result::Result<BamlValue, PredictError> {
-        self.inner.forward_untyped(input).await
+        let typed_input = S::Input::try_from_baml_value(input.clone()).map_err(|err| {
+            PredictError::Conversion {
+                source: err.into(),
+                parsed: input,
+            }
+        })?;
+        let output = self.call(typed_input).await?;
+        Ok(output.to_baml_value())
     }
 }
 
@@ -169,7 +179,7 @@ where
 pub struct BestOfNBuilder<S: Signature> {
     inner_builder: Option<Predict<S>>,
     demos: Vec<S>,
-    metric_fn: Option<Arc<dyn Fn(&S) -> f32 + Send + Sync>>,
+    metric_fn: Option<MetricFn<S>>,
     n: usize,
     instruction_override: Option<String>,
     _marker: PhantomData<S>,
@@ -200,7 +210,7 @@ impl<S: Signature> BestOfNBuilder<S> {
     }
 
     /// Set the metric function from a pre-wrapped `Arc`.
-    pub fn metric_arc(mut self, metric_fn: Arc<dyn Fn(&S) -> f32 + Send + Sync>) -> Self {
+    pub fn metric_arc(mut self, metric_fn: MetricFn<S>) -> Self {
         self.metric_fn = Some(metric_fn);
         self
     }
@@ -273,8 +283,7 @@ mod tests {
 
     #[test]
     fn test_builder_metric_set() {
-        let builder: BestOfNBuilder<DummySig> =
-            BestOfNBuilder::new().metric(|_sig: &DummySig| 1.0);
+        let builder: BestOfNBuilder<DummySig> = BestOfNBuilder::new().metric(|_sig: &DummySig| 1.0);
         assert!(builder.metric_fn.is_some());
     }
 
@@ -334,7 +343,9 @@ mod tests {
         fn to_baml_value(&self) -> BamlValue {
             BamlValue::String("dummy".to_string())
         }
-        fn try_from_baml_value(_value: BamlValue) -> std::result::Result<Self, crate::BamlConvertError> {
+        fn try_from_baml_value(
+            _value: BamlValue,
+        ) -> std::result::Result<Self, crate::BamlConvertError> {
             Ok(DummySig)
         }
     }
@@ -355,7 +366,9 @@ mod tests {
         fn to_baml_value(&self) -> BamlValue {
             BamlValue::String("input".to_string())
         }
-        fn try_from_baml_value(_value: BamlValue) -> std::result::Result<Self, crate::BamlConvertError> {
+        fn try_from_baml_value(
+            _value: BamlValue,
+        ) -> std::result::Result<Self, crate::BamlConvertError> {
             Ok(DummyInput)
         }
     }
@@ -376,7 +389,9 @@ mod tests {
         fn to_baml_value(&self) -> BamlValue {
             BamlValue::String("output".to_string())
         }
-        fn try_from_baml_value(_value: BamlValue) -> std::result::Result<Self, crate::BamlConvertError> {
+        fn try_from_baml_value(
+            _value: BamlValue,
+        ) -> std::result::Result<Self, crate::BamlConvertError> {
             Ok(DummyOutput)
         }
     }

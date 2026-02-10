@@ -302,7 +302,7 @@ fn output_keys_for_signature<S: Signature>(example: &Example) -> Vec<String> {
     }
 }
 
-fn input_from_example<S: Signature>(example: &Example) -> Result<S::Input>
+pub(crate) fn input_from_example<S: Signature>(example: &Example) -> Result<S::Input>
 where
     S::Input: BamlType,
 {
@@ -360,7 +360,7 @@ where
     Ok(Example::new(data, input_keys, output_keys))
 }
 
-fn prediction_from_output<S: Signature>(
+pub(crate) fn prediction_from_output<S: Signature>(
     output: &S::Output,
     lm_usage: LmUsage,
     node_id: Option<usize>,

@@ -9,14 +9,14 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use dspy_rs::{
-    BamlConvertError, BamlValue, ConversionError, ErrorClass, LmError, LmUsage, ParseError,
-    PredictError,
-};
 use dspy_rs::core::lm::chat::{Chat, Message};
 use dspy_rs::core::signature::ConstraintKind;
 use dspy_rs::data::example::Example;
 use dspy_rs::data::prediction::Prediction;
+use dspy_rs::{
+    BamlConvertError, BamlValue, ConversionError, ErrorClass, LmError, LmUsage, ParseError,
+    PredictError,
+};
 
 // ---------------------------------------------------------------------------
 // Helper builders
@@ -247,10 +247,7 @@ mod parse_error_tests {
             field: "answer".to_string(),
             raw_response: "{}".to_string(),
         };
-        assert_eq!(
-            format!("{err}"),
-            "field `answer` not found in response"
-        );
+        assert_eq!(format!("{err}"), "field `answer` not found in response");
 
         let err = ParseError::ExtractionFailed {
             field: "summary".to_string(),
@@ -319,10 +316,7 @@ mod conversion_error_tests {
             got: "purple".to_string(),
             valid_variants: vec!["red".into(), "green".into(), "blue".into()],
         };
-        assert_eq!(
-            format!("{err}"),
-            "enum `Color` has no variant `purple`"
-        );
+        assert_eq!(format!("{err}"), "enum `Color` has no variant `purple`");
     }
 
     #[test]
@@ -450,24 +444,16 @@ mod lm_error_tests {
             endpoint: "https://api.example.com".to_string(),
             source: io::Error::new(io::ErrorKind::ConnectionRefused, "refused"),
         };
-        assert_eq!(
-            format!("{err}"),
-            "could not reach https://api.example.com"
-        );
+        assert_eq!(format!("{err}"), "could not reach https://api.example.com");
 
-        let err = LmError::RateLimit {
-            retry_after: None,
-        };
+        let err = LmError::RateLimit { retry_after: None };
         assert_eq!(format!("{err}"), "rate limited by provider");
 
         let err = LmError::InvalidResponse {
             status: 503,
             body: "Service Unavailable".to_string(),
         };
-        assert_eq!(
-            format!("{err}"),
-            "invalid response from provider: HTTP 503"
-        );
+        assert_eq!(format!("{err}"), "invalid response from provider: HTTP 503");
 
         let err = LmError::Timeout {
             after: Duration::from_secs(30),
@@ -630,10 +616,7 @@ mod chat_tests {
 
     #[test]
     fn new_with_messages() {
-        let chat = Chat::new(vec![
-            Message::system("sys"),
-            Message::user("usr"),
-        ]);
+        let chat = Chat::new(vec![Message::system("sys"), Message::user("usr")]);
         assert_eq!(chat.len(), 2);
         assert!(!chat.is_empty());
     }
@@ -657,10 +640,7 @@ mod chat_tests {
 
     #[test]
     fn pop_returns_last_and_decrements() {
-        let mut chat = Chat::new(vec![
-            Message::user("first"),
-            Message::user("second"),
-        ]);
+        let mut chat = Chat::new(vec![Message::user("first"), Message::user("second")]);
         let popped = chat.pop();
         assert!(popped.is_some());
         assert_eq!(popped.unwrap().content(), "second");
@@ -725,10 +705,7 @@ mod chat_tests {
     #[test]
     fn push_all_merges() {
         let mut chat1 = Chat::new(vec![Message::system("sys")]);
-        let chat2 = Chat::new(vec![
-            Message::user("q1"),
-            Message::assistant("a1"),
-        ]);
+        let chat2 = Chat::new(vec![Message::user("q1"), Message::assistant("a1")]);
         chat1.push_all(&chat2);
         assert_eq!(chat1.len(), 3);
         assert_eq!(chat1.messages[1].content(), "q1");
@@ -916,9 +893,7 @@ mod example_tests {
 
     #[test]
     fn construction_empty_keys() {
-        let data: HashMap<String, Value> = HashMap::from([
-            ("a".to_string(), json!("1")),
-        ]);
+        let data: HashMap<String, Value> = HashMap::from([("a".to_string(), json!("1"))]);
         let ex = Example::new(data, vec![], vec![]);
         assert!(ex.input_keys.is_empty());
         assert!(ex.output_keys.is_empty());
@@ -945,10 +920,7 @@ mod example_tests {
 
     #[test]
     fn keys_returns_all_data_keys() {
-        let ex = make_example(
-            vec![("a", "1"), ("b", "2"), ("c", "3")],
-            vec!["a"],
-        );
+        let ex = make_example(vec![("a", "1"), ("b", "2"), ("c", "3")], vec!["a"]);
         let mut keys = ex.keys();
         keys.sort();
         assert_eq!(keys, vec!["a", "b", "c"]);
@@ -964,10 +936,7 @@ mod example_tests {
 
     #[test]
     fn set_input_keys_recomputes_output_keys() {
-        let mut ex = make_example(
-            vec![("a", "1"), ("b", "2"), ("c", "3")],
-            vec!["a"],
-        );
+        let mut ex = make_example(vec![("a", "1"), ("b", "2"), ("c", "3")], vec!["a"]);
         ex.set_input_keys(vec!["b".to_string()]);
         assert_eq!(ex.input_keys, vec!["b"]);
         let mut ok = ex.output_keys.clone();
@@ -977,10 +946,7 @@ mod example_tests {
 
     #[test]
     fn with_input_keys_returns_new_example() {
-        let ex = make_example(
-            vec![("a", "1"), ("b", "2"), ("c", "3")],
-            vec!["a"],
-        );
+        let ex = make_example(vec![("a", "1"), ("b", "2"), ("c", "3")], vec!["a"]);
         let new_ex = ex.with_input_keys(vec!["c".to_string()]);
         // Original unchanged
         assert_eq!(ex.input_keys, vec!["a"]);
@@ -1001,10 +967,7 @@ mod example_tests {
 
     #[test]
     fn without_removes_keys_from_data() {
-        let ex = make_example(
-            vec![("a", "1"), ("b", "2"), ("c", "3")],
-            vec!["a", "b"],
-        );
+        let ex = make_example(vec![("a", "1"), ("b", "2"), ("c", "3")], vec!["a", "b"]);
         let filtered = ex.without(vec!["b".to_string()]);
         let mut keys = filtered.keys();
         keys.sort();

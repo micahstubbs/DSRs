@@ -85,16 +85,14 @@ impl Ensemble {
     fn reduce_predictions(&self, predictions: Vec<Prediction>) -> Prediction {
         match &self.reduce {
             ReduceStrategy::MajorityVote => majority_vote(predictions),
-            ReduceStrategy::BestScore(score_fn) => {
-                predictions
-                    .into_iter()
-                    .max_by(|a, b| {
-                        score_fn(a)
-                            .partial_cmp(&score_fn(b))
-                            .unwrap_or(std::cmp::Ordering::Equal)
-                    })
-                    .expect("at least one prediction required")
-            }
+            ReduceStrategy::BestScore(score_fn) => predictions
+                .into_iter()
+                .max_by(|a, b| {
+                    score_fn(a)
+                        .partial_cmp(&score_fn(b))
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                })
+                .expect("at least one prediction required"),
             ReduceStrategy::Custom(reduce_fn) => reduce_fn(predictions),
         }
     }

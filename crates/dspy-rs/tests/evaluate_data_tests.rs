@@ -14,12 +14,12 @@
 
 use dspy_rs::{
     DataLoader, Example, FeedbackMetric, LmUsage, Prediction,
+    data::serialize::{load_jsonl, save_examples_as_jsonl},
     evaluate::feedback::ExecutionTrace,
     evaluate::feedback_helpers::{
         CodeStage, StageResult, classification_feedback, code_pipeline_feedback,
         multi_objective_feedback, retrieval_feedback, string_similarity_feedback,
     },
-    data::serialize::{load_jsonl, save_examples_as_jsonl},
     trace::dag::{Graph, NodeType},
     trace::value::{IntoTracked, TrackedValue},
 };
@@ -32,7 +32,11 @@ use tempfile::NamedTempFile;
 // Helper: build an Example from key-value pairs
 // ============================================================================
 
-fn make_example(fields: Vec<(&str, serde_json::Value)>, input_keys: Vec<&str>, output_keys: Vec<&str>) -> Example {
+fn make_example(
+    fields: Vec<(&str, serde_json::Value)>,
+    input_keys: Vec<&str>,
+    output_keys: Vec<&str>,
+) -> Example {
     let data: HashMap<String, serde_json::Value> = fields
         .into_iter()
         .map(|(k, v)| (k.to_string(), v))
@@ -729,10 +733,7 @@ fn graph_add_node_with_input_data() {
 
     let node = graph.get_node(id).unwrap();
     assert!(node.input_data.is_some());
-    assert_eq!(
-        node.input_data.as_ref().unwrap().data["q"],
-        json!("test")
-    );
+    assert_eq!(node.input_data.as_ref().unwrap().data["q"], json!("test"));
 }
 
 #[test]
@@ -843,11 +844,17 @@ fn graph_set_output_overwrites_previous() {
 
     let pred1 = make_prediction(vec![("x", json!(1))]);
     graph.set_output(id, pred1);
-    assert_eq!(graph.get_node(id).unwrap().output.as_ref().unwrap().data["x"], json!(1));
+    assert_eq!(
+        graph.get_node(id).unwrap().output.as_ref().unwrap().data["x"],
+        json!(1)
+    );
 
     let pred2 = make_prediction(vec![("x", json!(2))]);
     graph.set_output(id, pred2);
-    assert_eq!(graph.get_node(id).unwrap().output.as_ref().unwrap().data["x"], json!(2));
+    assert_eq!(
+        graph.get_node(id).unwrap().output.as_ref().unwrap().data["x"],
+        json!(2)
+    );
 }
 
 // ============================================================================
@@ -966,13 +973,8 @@ fn dataloader_load_json_lines_mode() {
     write!(tmp, "{}", content).expect("Failed to write");
 
     let path = tmp.path().to_str().unwrap();
-    let examples = DataLoader::load_json(
-        path,
-        true,
-        vec!["q".to_string()],
-        vec!["a".to_string()],
-    )
-    .expect("load_json lines failed");
+    let examples = DataLoader::load_json(path, true, vec!["q".to_string()], vec!["a".to_string()])
+        .expect("load_json lines failed");
 
     assert_eq!(examples.len(), 3);
     assert_eq!(examples[0].data["q"], json!("Q1"));
@@ -1056,14 +1058,8 @@ fn dataloader_load_csv_no_headers() {
     write!(tmp, "{}", content).expect("Failed to write");
 
     let path = tmp.path().to_str().unwrap();
-    let examples = DataLoader::load_csv(
-        path,
-        ',',
-        vec![],
-        vec![],
-        false,
-    )
-    .expect("load_csv no headers failed");
+    let examples =
+        DataLoader::load_csv(path, ',', vec![], vec![], false).expect("load_csv no headers failed");
 
     assert_eq!(examples.len(), 2);
 }
@@ -1216,11 +1212,7 @@ fn serialize_load_jsonl_single_line() {
     writeln!(tmp, "{}", content).expect("Failed to write");
 
     let path = tmp.path().to_str().unwrap();
-    let loaded = load_jsonl(
-        path,
-        vec!["name".to_string()],
-        vec!["role".to_string()],
-    );
+    let loaded = load_jsonl(path, vec!["name".to_string()], vec!["role".to_string()]);
 
     assert_eq!(loaded.len(), 1);
     assert_eq!(loaded[0].input_keys, vec!["name"]);
@@ -1296,11 +1288,18 @@ fn serialize_roundtrip_preserves_complex_values() {
     let loaded = load_jsonl(
         &path,
         vec!["text".to_string()],
-        vec!["count".to_string(), "flag".to_string(), "nested".to_string()],
+        vec![
+            "count".to_string(),
+            "flag".to_string(),
+            "nested".to_string(),
+        ],
     );
 
     assert_eq!(loaded.len(), 1);
-    assert_eq!(loaded[0].data["text"], json!("Hello \"world\" with \n newlines"));
+    assert_eq!(
+        loaded[0].data["text"],
+        json!("Hello \"world\" with \n newlines")
+    );
     assert_eq!(loaded[0].data["count"], json!(42));
     assert_eq!(loaded[0].data["flag"], json!(true));
     assert_eq!(loaded[0].data["nested"], json!({"inner": [1, 2, 3]}));
@@ -1312,8 +1311,7 @@ fn serialize_roundtrip_preserves_complex_values() {
 
 #[test]
 fn feedback_metric_serialization_roundtrip() {
-    let fm = FeedbackMetric::new(0.77, "Partial match")
-        .add_metadata("detail", json!("some info"));
+    let fm = FeedbackMetric::new(0.77, "Partial match").add_metadata("detail", json!("some info"));
 
     let serialized = serde_json::to_string(&fm).unwrap();
     let deserialized: FeedbackMetric = serde_json::from_str(&serialized).unwrap();
@@ -1327,8 +1325,8 @@ fn feedback_metric_serialization_roundtrip() {
 fn execution_trace_serialization_roundtrip() {
     let inputs = make_example(vec![("q", json!("test"))], vec!["q"], vec![]);
     let outputs = make_prediction(vec![("a", json!("result"))]);
-    let trace = ExecutionTrace::simple(inputs, outputs)
-        .with_feedback(FeedbackMetric::new(0.9, "Good"));
+    let trace =
+        ExecutionTrace::simple(inputs, outputs).with_feedback(FeedbackMetric::new(0.9, "Good"));
 
     let serialized = serde_json::to_string(&trace).unwrap();
     let deserialized: ExecutionTrace = serde_json::from_str(&serialized).unwrap();
@@ -1378,14 +1376,8 @@ fn dataloader_load_csv_single_column() {
     write!(tmp, "{}", content).expect("Failed to write");
 
     let path = tmp.path().to_str().unwrap();
-    let examples = DataLoader::load_csv(
-        path,
-        ',',
-        vec!["name".to_string()],
-        vec![],
-        true,
-    )
-    .expect("load_csv single column failed");
+    let examples = DataLoader::load_csv(path, ',', vec!["name".to_string()], vec![], true)
+        .expect("load_csv single column failed");
 
     assert_eq!(examples.len(), 3);
 }
@@ -1410,14 +1402,8 @@ fn dataloader_save_csv_and_load_roundtrip() {
 
     DataLoader::save_csv(&path, examples, ',').expect("save_csv failed");
 
-    let loaded = DataLoader::load_csv(
-        &path,
-        ',',
-        vec![],
-        vec![],
-        true,
-    )
-    .expect("load_csv roundtrip failed");
+    let loaded =
+        DataLoader::load_csv(&path, ',', vec![], vec![], true).expect("load_csv roundtrip failed");
 
     assert_eq!(loaded.len(), 2);
 }
@@ -1430,10 +1416,8 @@ fn string_similarity_single_word_exact() {
 
 #[test]
 fn string_similarity_completely_different_long_strings() {
-    let fm = string_similarity_feedback(
-        "the quick brown fox jumps",
-        "lazy dogs sleep all day long",
-    );
+    let fm =
+        string_similarity_feedback("the quick brown fox jumps", "lazy dogs sleep all day long");
     assert_eq!(fm.score, 0.0);
 }
 

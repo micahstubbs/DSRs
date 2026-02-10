@@ -6,9 +6,7 @@ use std::sync::Arc;
 use tracing::debug;
 
 use crate::core::Module;
-use crate::{
-    Chat, Example, GLOBAL_SETTINGS, LmUsage, Prediction,
-};
+use crate::{Chat, Example, GLOBAL_SETTINGS, LmUsage, Prediction};
 
 /// ReAct (Reasoning + Acting) agent module.
 ///
@@ -104,14 +102,8 @@ impl ReAct {
             if content.contains("[[ ## answer ## ]]") || content.contains("[[ ## completed ## ]]") {
                 debug!(iteration = iter, "react found final answer");
                 let mut output = parse_react_output(&content);
-                output.insert(
-                    "trajectory".to_string(),
-                    serde_json::to_value(&trajectory)?,
-                );
-                output.insert(
-                    "iterations".to_string(),
-                    serde_json::json!(iter + 1),
-                );
+                output.insert("trajectory".to_string(), serde_json::to_value(&trajectory)?);
+                output.insert("iterations".to_string(), serde_json::json!(iter + 1));
                 return Ok(Prediction::new(output, total_usage));
             }
 
@@ -136,7 +128,10 @@ impl ReAct {
                 let observations = response.tool_executions.join("\n");
                 chat.push(
                     "user",
-                    &format!("Observation:\n{}\n\nContinue reasoning or provide the final answer.", observations),
+                    &format!(
+                        "Observation:\n{}\n\nContinue reasoning or provide the final answer.",
+                        observations
+                    ),
                 );
             } else {
                 // No tool calls - add the reasoning and ask to continue
@@ -153,24 +148,15 @@ impl ReAct {
         }
 
         // Max iterations reached - return whatever we have
-        debug!(
-            max_iters = self.max_iters,
-            "react max iterations reached"
-        );
+        debug!(max_iters = self.max_iters, "react max iterations reached");
 
         let mut output = HashMap::new();
         output.insert(
             "answer".to_string(),
             serde_json::json!("Max iterations reached without a final answer."),
         );
-        output.insert(
-            "trajectory".to_string(),
-            serde_json::to_value(&trajectory)?,
-        );
-        output.insert(
-            "iterations".to_string(),
-            serde_json::json!(self.max_iters),
-        );
+        output.insert("trajectory".to_string(), serde_json::to_value(&trajectory)?);
+        output.insert("iterations".to_string(), serde_json::json!(self.max_iters));
 
         Ok(Prediction::new(output, total_usage))
     }
@@ -203,13 +189,10 @@ fn parse_react_output(content: &str) -> HashMap<String, Value> {
         let trimmed = line.trim();
         if trimmed.starts_with("[[ ## ") && trimmed.ends_with(" ## ]]") {
             // Save previous field
-            if let Some(field) = current_field.take() {
-                if field != "completed" {
-                    output.insert(
-                        field,
-                        serde_json::json!(current_value.trim()),
-                    );
-                }
+            if let Some(field) = current_field.take()
+                && field != "completed"
+            {
+                output.insert(field, serde_json::json!(current_value.trim()));
             }
             let field_name = trimmed
                 .strip_prefix("[[ ## ")
@@ -228,10 +211,10 @@ fn parse_react_output(content: &str) -> HashMap<String, Value> {
     }
 
     // Save last field
-    if let Some(field) = current_field {
-        if field != "completed" {
-            output.insert(field, serde_json::json!(current_value.trim()));
-        }
+    if let Some(field) = current_field
+        && field != "completed"
+    {
+        output.insert(field, serde_json::json!(current_value.trim()));
     }
 
     // If no structured output found, treat entire content as the answer

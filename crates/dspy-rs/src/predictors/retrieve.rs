@@ -72,11 +72,7 @@ impl Retrieve {
     )]
     pub async fn call(&self, query: &str) -> Result<Vec<RetrievedPassage>> {
         let passages = self.backend.retrieve_dyn(query, self.k).await?;
-        debug!(
-            retrieved = passages.len(),
-            k = self.k,
-            "retrieval complete"
-        );
+        debug!(retrieved = passages.len(), k = self.k, "retrieval complete");
         Ok(passages)
     }
 
@@ -90,18 +86,13 @@ impl Retrieve {
     )]
     pub async fn forward(&self, inputs: &Example) -> Result<Prediction> {
         let query = inputs
-            .get("query", None)
-            .as_str()
-            .map(|s| s.to_string())
-            .or_else(|| {
-                inputs
-                    .get("question", None)
-                    .as_str()
-                    .map(|s| s.to_string())
-            })
+            .get_ref("query")
+            .and_then(|v| v.as_str())
+            .or_else(|| inputs.get_ref("question").and_then(|v| v.as_str()))
             .ok_or_else(|| {
                 anyhow::anyhow!("Retrieve requires a 'query' or 'question' field in inputs")
-            })?;
+            })?
+            .to_string();
 
         let passages = self.call(&query).await?;
 
@@ -124,11 +115,13 @@ impl Retrieve {
         );
         data.insert(
             "context".to_string(),
-            serde_json::json!(passages
-                .iter()
-                .map(|p| p.text.as_str())
-                .collect::<Vec<_>>()
-                .join("\n\n")),
+            serde_json::json!(
+                passages
+                    .iter()
+                    .map(|p| p.text.as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n\n")
+            ),
         );
 
         Ok(Prediction::new(data, LmUsage::default()))
@@ -160,8 +153,7 @@ impl InMemoryRetriever {
     fn score(&self, query: &str, passage: &str) -> f64 {
         let query_lower = query.to_lowercase();
         let passage_lower = passage.to_lowercase();
-        let query_words: std::collections::HashSet<&str> =
-            query_lower.split_whitespace().collect();
+        let query_words: std::collections::HashSet<&str> = query_lower.split_whitespace().collect();
         let passage_words: std::collections::HashSet<&str> =
             passage_lower.split_whitespace().collect();
 
@@ -208,7 +200,10 @@ mod tests {
             "Python is a programming language.".to_string(),
         ]);
 
-        let results = retriever.retrieve("What is the capital of France?", 2).await.unwrap();
+        let results = retriever
+            .retrieve("What is the capital of France?", 2)
+            .await
+            .unwrap();
         assert_eq!(results.len(), 2);
         assert!(results[0].text.contains("France") || results[0].text.contains("capital"));
     }

@@ -5,11 +5,15 @@ use std::sync::Arc;
 use tracing::{debug, trace};
 
 use crate::core::{MetaSignature, Module, Optimizable, Signature};
-use crate::{
-    BamlType, BamlValue, CallResult, Example, PredictError, Prediction,
-};
+use crate::{BamlType, BamlValue, CallResult, Example, PredictError, Prediction};
 
 use super::predict::Predict;
+
+/// Type alias for a shared reward function to reduce type complexity.
+type RewardFn<S> = Arc<dyn Fn(&S) -> f32 + Send + Sync>;
+
+/// Type alias for a shared feedback function to reduce type complexity.
+type FeedbackFn<S> = Arc<dyn Fn(&S, f32) -> String + Send + Sync>;
 
 /// Iterative-refinement predictor that re-runs a module with feedback until a
 /// quality threshold is met or the retry budget is exhausted.
@@ -31,8 +35,8 @@ use super::predict::Predict;
 /// ```
 pub struct Refine<S: Signature> {
     inner: Predict<S>,
-    reward_fn: Arc<dyn Fn(&S) -> f32 + Send + Sync>,
-    feedback_fn: Option<Arc<dyn Fn(&S, f32) -> String + Send + Sync>>,
+    reward_fn: RewardFn<S>,
+    feedback_fn: Option<FeedbackFn<S>>,
     max_retries: usize,
     threshold: f32,
     _marker: PhantomData<S>,
@@ -77,17 +81,18 @@ impl<S: Signature> Refine<S> {
             tracing_graph = crate::trace::is_tracing()
         )
     )]
-    pub async fn call_with_meta(
-        &self,
-        input: S::Input,
-    ) -> Result<CallResult<S>, PredictError>
+    pub async fn call_with_meta(&self, input: S::Input) -> Result<CallResult<S>, PredictError>
     where
         S: Clone,
         S::Input: BamlType + Clone,
         S::Output: BamlType,
     {
         let total_attempts = self.max_retries + 1;
-        debug!(total_attempts, threshold = self.threshold, "starting refinement loop");
+        debug!(
+            total_attempts,
+            threshold = self.threshold,
+            "starting refinement loop"
+        );
 
         let mut best_result: Option<CallResult<S>> = None;
         let mut best_score: f32 = f32::NEG_INFINITY;
@@ -126,11 +131,7 @@ impl<S: Signature> Refine<S> {
 
                     // If the score meets the threshold, stop early.
                     if score >= self.threshold {
-                        debug!(
-                            attempt,
-                            score,
-                            "threshold met, stopping early"
-                        );
+                        debug!(attempt, score, "threshold met, stopping early");
                         break;
                     }
 
@@ -150,8 +151,11 @@ impl<S: Signature> Refine<S> {
                             }
                             None => Self::default_feedback(score, self.threshold, attempt + 1),
                         };
-                        accumulated_feedback
-                            .push_str(&format!("\n- Attempt {}: {}", attempt + 1, feedback));
+                        accumulated_feedback.push_str(&format!(
+                            "\n- Attempt {}: {}",
+                            attempt + 1,
+                            feedback
+                        ));
                         trace!(attempt, "feedback appended");
                     }
                 }
@@ -172,24 +176,16 @@ impl<S: Signature> Refine<S> {
 
         match best_result {
             Some(result) => {
-                debug!(
-                    best_score,
-                    total_attempts,
-                    "refinement complete"
-                );
+                debug!(best_score, total_attempts, "refinement complete");
                 Ok(result)
             }
-            None => {
-                Err(last_error.unwrap_or_else(|| {
-                    PredictError::Lm {
-                        source: crate::LmError::Provider {
-                            provider: "refine".to_string(),
-                            message: "all refinement attempts failed".to_string(),
-                            source: None,
-                        },
-                    }
-                }))
-            }
+            None => Err(last_error.unwrap_or_else(|| PredictError::Lm {
+                source: crate::LmError::Provider {
+                    provider: "refine".to_string(),
+                    message: "all refinement attempts failed".to_string(),
+                    source: None,
+                },
+            })),
         }
     }
 }
@@ -211,14 +207,33 @@ where
         )
     )]
     async fn forward(&self, inputs: Example) -> Result<Prediction> {
-        self.inner.forward(inputs).await
+        // Convert Example to typed input, then use the typed call_with_meta
+        // which runs the full refinement loop with scoring and feedback.
+        let typed_input = super::predict::input_from_example::<S>(&inputs)?;
+        let call_result = self
+            .call_with_meta(typed_input)
+            .await
+            .map_err(|err| anyhow::anyhow!(err))?;
+        let (_, output) = call_result.output.into_parts();
+        super::predict::prediction_from_output::<S>(
+            &output,
+            call_result.lm_usage,
+            call_result.node_id,
+        )
     }
 
     async fn forward_untyped(
         &self,
         input: BamlValue,
     ) -> std::result::Result<BamlValue, PredictError> {
-        self.inner.forward_untyped(input).await
+        let typed_input = S::Input::try_from_baml_value(input.clone()).map_err(|err| {
+            PredictError::Conversion {
+                source: err.into(),
+                parsed: input,
+            }
+        })?;
+        let output = self.call(typed_input).await?;
+        Ok(output.to_baml_value())
     }
 }
 
@@ -245,8 +260,8 @@ where
 pub struct RefineBuilder<S: Signature> {
     inner_builder: Option<Predict<S>>,
     demos: Vec<S>,
-    reward_fn: Option<Arc<dyn Fn(&S) -> f32 + Send + Sync>>,
-    feedback_fn: Option<Arc<dyn Fn(&S, f32) -> String + Send + Sync>>,
+    reward_fn: Option<RewardFn<S>>,
+    feedback_fn: Option<FeedbackFn<S>>,
     max_retries: usize,
     threshold: f32,
     instruction_override: Option<String>,
@@ -287,7 +302,7 @@ impl<S: Signature> RefineBuilder<S> {
     }
 
     /// Set the reward function from a pre-wrapped `Arc`.
-    pub fn reward_arc(mut self, reward_fn: Arc<dyn Fn(&S) -> f32 + Send + Sync>) -> Self {
+    pub fn reward_arc(mut self, reward_fn: RewardFn<S>) -> Self {
         self.reward_fn = Some(reward_fn);
         self
     }
@@ -304,10 +319,7 @@ impl<S: Signature> RefineBuilder<S> {
     }
 
     /// Set the custom feedback function from a pre-wrapped `Arc`.
-    pub fn feedback_arc(
-        mut self,
-        feedback_fn: Arc<dyn Fn(&S, f32) -> String + Send + Sync>,
-    ) -> Self {
+    pub fn feedback_arc(mut self, feedback_fn: FeedbackFn<S>) -> Self {
         self.feedback_fn = Some(feedback_fn);
         self
     }
@@ -388,17 +400,14 @@ mod tests {
 
     #[test]
     fn test_builder_reward_set() {
-        let builder: RefineBuilder<DummySig> =
-            RefineBuilder::new().reward(|_sig: &DummySig| 0.5);
+        let builder: RefineBuilder<DummySig> = RefineBuilder::new().reward(|_sig: &DummySig| 0.5);
         assert!(builder.reward_fn.is_some());
     }
 
     #[test]
     fn test_builder_feedback_set() {
-        let builder: RefineBuilder<DummySig> =
-            RefineBuilder::new().feedback(|_sig: &DummySig, _score: f32| {
-                "improve this".to_string()
-            });
+        let builder: RefineBuilder<DummySig> = RefineBuilder::new()
+            .feedback(|_sig: &DummySig, _score: f32| "improve this".to_string());
         assert!(builder.feedback_fn.is_some());
     }
 
@@ -473,7 +482,9 @@ mod tests {
         fn to_baml_value(&self) -> BamlValue {
             BamlValue::String("dummy".to_string())
         }
-        fn try_from_baml_value(_value: BamlValue) -> std::result::Result<Self, crate::BamlConvertError> {
+        fn try_from_baml_value(
+            _value: BamlValue,
+        ) -> std::result::Result<Self, crate::BamlConvertError> {
             Ok(DummySig)
         }
     }
@@ -494,7 +505,9 @@ mod tests {
         fn to_baml_value(&self) -> BamlValue {
             BamlValue::String("input".to_string())
         }
-        fn try_from_baml_value(_value: BamlValue) -> std::result::Result<Self, crate::BamlConvertError> {
+        fn try_from_baml_value(
+            _value: BamlValue,
+        ) -> std::result::Result<Self, crate::BamlConvertError> {
             Ok(DummyInput)
         }
     }
@@ -515,7 +528,9 @@ mod tests {
         fn to_baml_value(&self) -> BamlValue {
             BamlValue::String("output".to_string())
         }
-        fn try_from_baml_value(_value: BamlValue) -> std::result::Result<Self, crate::BamlConvertError> {
+        fn try_from_baml_value(
+            _value: BamlValue,
+        ) -> std::result::Result<Self, crate::BamlConvertError> {
             Ok(DummyOutput)
         }
     }

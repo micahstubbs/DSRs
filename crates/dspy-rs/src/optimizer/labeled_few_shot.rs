@@ -1,8 +1,8 @@
 use crate::{Evaluator, Example, Module, Optimizable, Optimizer};
 use anyhow::Result;
 use bon::Builder;
-use rand::seq::SliceRandom;
 use rand::SeedableRng;
+use rand::seq::SliceRandom;
 use tracing::{debug, info};
 
 // ============================================================================
