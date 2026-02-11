@@ -212,7 +212,8 @@ impl ChatAdapter {
             instruction.to_string()
         };
 
-        let mut indented = String::new();
+        let line_count = instruction.lines().count();
+        let mut indented = String::with_capacity(instruction.len() + 9 * line_count);
         for line in instruction.lines() {
             indented.push('\n');
             indented.push_str("        ");
@@ -244,14 +245,15 @@ impl ChatAdapter {
         &self,
         field_iter: impl Iterator<Item = (String, Value)>,
     ) -> String {
+        use std::fmt::Write;
         let mut field_attributes = String::new();
         for (i, (field_name, field)) in field_iter.enumerate() {
             let data_type = field["type"].as_str().unwrap_or("String");
             let desc = field["desc"].as_str().unwrap_or("");
 
-            field_attributes.push_str(format!("{}. `{field_name}` ({data_type})", i + 1).as_str());
+            let _ = write!(field_attributes, "{}. `{field_name}` ({data_type})", i + 1);
             if !desc.is_empty() {
-                field_attributes.push_str(format!(": {desc}").as_str());
+                let _ = write!(field_attributes, ": {desc}");
             }
             field_attributes.push('\n');
         }
@@ -259,35 +261,40 @@ impl ChatAdapter {
     }
 
     fn get_field_structure(&self, field_iter: impl Iterator<Item = (String, Value)>) -> String {
+        use std::fmt::Write;
         let mut field_structure = String::new();
         for (field_name, field) in field_iter {
             let schema = &field["schema"];
             let data_type = field["type"].as_str().unwrap_or("String");
 
+            let _ = write!(field_structure, "[[ ## {field_name} ## ]]\n{field_name}");
+
             // Handle schema as either string or JSON object
-            let schema_prompt = if let Some(s) = schema.as_str() {
-                if s.is_empty() && data_type == "String" {
-                    "".to_string()
-                } else if !s.is_empty() {
-                    format!("\t# note: the value you produce must adhere to the JSON schema: {s}")
-                } else {
-                    format!("\t# note: the value you produce must be a single {data_type} value")
+            if let Some(s) = schema.as_str() {
+                if !s.is_empty() {
+                    let _ = write!(
+                        field_structure,
+                        "\t# note: the value you produce must adhere to the JSON schema: {s}"
+                    );
+                } else if data_type != "String" {
+                    let _ = write!(
+                        field_structure,
+                        "\t# note: the value you produce must be a single {data_type} value"
+                    );
                 }
             } else if schema.is_object() || schema.is_array() {
-                // Convert JSON object/array to string for display
-                let schema_str = schema.to_string();
-                format!(
-                    "\t# note: the value you produce must adhere to the JSON schema: {schema_str}"
-                )
-            } else if data_type == "String" {
-                "".to_string()
-            } else {
-                format!("\t# note: the value you produce must be a single {data_type} value")
-            };
+                let _ = write!(
+                    field_structure,
+                    "\t# note: the value you produce must adhere to the JSON schema: {schema}"
+                );
+            } else if data_type != "String" {
+                let _ = write!(
+                    field_structure,
+                    "\t# note: the value you produce must be a single {data_type} value"
+                );
+            }
 
-            field_structure.push_str(
-                format!("[[ ## {field_name} ## ]]\n{field_name}{schema_prompt}\n\n").as_str(),
-            );
+            field_structure.push_str("\n\n");
         }
         field_structure
     }
@@ -347,7 +354,8 @@ impl ChatAdapter {
             signature.instruction().clone()
         };
 
-        let mut indented = String::new();
+        let line_count = instruction.lines().count();
+        let mut indented = String::with_capacity(instruction.len() + 9 * line_count);
         for line in instruction.lines() {
             indented.push('\n');
             indented.push_str("        ");

@@ -104,12 +104,15 @@ DSRs follows a modular architecture with clear separation of concerns:
 
 ```
 dsrs/
-├── core/           # Core abstractions (LM, Module, Signature)
-├── adapter/        # LM provider adapters (OpenAI, etc.)
-├── data/           # Data structures (Example, Prediction)
-├── predictors/     # Built-in predictors (Predict, Chain, etc.)
-├── evaluate/       # Evaluation framework and metrics
-└── macros/         # Derive macros for signatures
+├── core/           # Core abstractions (LM, Module, Signature, errors)
+├── adapter/        # LM provider adapters (ChatAdapter)
+├── data/           # Data structures (Example, Prediction, DataLoader)
+├── predictors/     # Predict, ChainOfThought, ReAct, BestOfN, Refine, Ensemble, Retrieve
+├── evaluate/       # Evaluation framework, metrics, and feedback
+├── optimizer/      # COPRO, MIPROv2, GEPA, LabeledFewShot, BootstrapFewShot, BootstrapRS
+├── trace/          # DAG tracing system (context, dag, executor, value)
+├── utils/          # Utilities (init_tracing, cache)
+└── macros/         # Derive macros for Signature, Optimizable, BamlType
 ```
 
 ### Core Components
@@ -148,8 +151,23 @@ impl Module for CustomModule {
 
 #### 3. **Predictors** - Pre-built LM Interaction Patterns
 ```rust
-// Get prediction
+// Basic prediction
 let predict = Predict::<MySignature>::new();
+
+// Chain of Thought - adds step-by-step reasoning
+let cot = ChainOfThought::<MySignature>::new();
+
+// Best of N - generates N candidates, selects highest-scoring
+let best = BestOfN::<MySignature>::builder()
+    .n(5)
+    .metric(|sig| score(sig))
+    .build();
+
+// Refine - iterative improvement with reward function
+let refine = Refine::<MySignature>::builder()
+    .reward(|sig| score(sig))
+    .threshold(0.9)
+    .build();
 ```
 
 #### 4. **Language Models** - Configurable LM Backends
@@ -199,7 +217,7 @@ println!("Average score: {}", score);
 
 #### 6. **Optimization** - Optimize your Modules
 
-DSRs provides two powerful optimizers:
+DSRs provides six optimizers covering different strategies:
 
 **COPRO (Collaborative Prompt Optimization)**
 ```rust
@@ -241,6 +259,30 @@ optimizer.compile(&mut module, train_examples).await?;
 ```
 
 See `examples/08-optimize-mipro.rs` for a complete example (requires `parquet` feature).
+
+**LabeledFewShot** - Direct labeled demo selection (no LM calls)
+```rust
+let optimizer = LabeledFewShot::builder().k(5).build();
+optimizer.compile(&mut module, train_examples).await?;
+```
+
+**BootstrapFewShot** - Trace-based demo bootstrapping
+```rust
+let optimizer = BootstrapFewShot::builder()
+    .max_bootstrapped_demos(4)
+    .max_labeled_demos(8)
+    .build();
+optimizer.compile(&mut module, train_examples).await?;
+```
+
+**BootstrapRS** - Random search over bootstrapped demo sets
+```rust
+let optimizer = BootstrapRS::builder()
+    .num_candidate_programs(10)
+    .max_bootstrapped_demos(4)
+    .build();
+optimizer.compile(&mut module, train_examples).await?;
+```
 
 **Component Freezing:**
 ```rust
@@ -335,14 +377,71 @@ cargo run --example 01-simple
 
 ### Chain of Thought (CoT) Reasoning
 ```rust
-#[Signature(cot)]  // Enable CoT with attribute
-struct ComplexReasoningSignature {
-    #[input(desc="Question")
-    pub problem: String,
-    
-    #[output]
-    pub solution: String,
-}
+use dspy_rs::ChainOfThought;
+
+// ChainOfThought wraps any Signature with step-by-step reasoning
+let cot = ChainOfThought::<MySignature>::new();
+let result = cot.call(input).await?;
+
+// Or use the builder for customization
+let cot = ChainOfThought::<MySignature>::builder()
+    .instruction("Think carefully about each step.")
+    .demo(example_demo)
+    .build();
+```
+
+### ReAct Agent (Reasoning + Acting)
+```rust
+use dspy_rs::ReAct;
+
+// ReAct loops: Think → Act (tool call) → Observe → Repeat
+let agent = ReAct::new("Answer the question using tools.", tools)
+    .with_max_iters(5);
+let result = agent.forward(inputs).await?;
+```
+
+### Ensemble (Multi-Module Voting)
+```rust
+use dspy_rs::{Ensemble, ReduceStrategy};
+
+let ensemble = Ensemble::new(modules, ReduceStrategy::MajorityVote);
+let result = ensemble.forward(inputs).await?;
+```
+
+### Retrieval-Augmented Generation
+```rust
+use dspy_rs::{Retrieve, InMemoryRetriever};
+
+let retriever = InMemoryRetriever::new(corpus);
+let retrieve = Retrieve::new(retriever, 5);
+let result = retrieve.forward(&inputs).await?;
+```
+
+### Runtime Assertions (Self-Correcting Pipelines)
+```rust
+use dspy_rs::{RuntimeAssert, ConstraintCheck};
+
+let checked = RuntimeAssert::new(predictor)
+    .assert_constraint(|sig| {
+        if sig.answer.len() > 10 {
+            ConstraintCheck::Pass
+        } else {
+            ConstraintCheck::Fail("Answer too short".into())
+        }
+    })
+    .max_retries(3);
+let result = checked.call(input).await?;
+```
+
+### Module Save/Load
+```rust
+use dspy_rs::Saveable;
+
+// Save optimized module state to JSON
+module.save("my_module.json")?;
+
+// Load state back
+module.load("my_module.json")?;
 ```
 
 ### Tracing System
@@ -451,25 +550,26 @@ See `examples/12-tracing.rs` for a complete example demonstrating:
 
 ### Optimizer Comparison
 
-| Feature | COPRO | MIPROv2 |
-|---------|-------|---------|
-| **Approach** | Iterative refinement | LLM-guided generation |
-| **Complexity** | Simple | Advanced |
-| **Best For** | Quick optimization | Best results |
-| **Training Data** | Uses scores | Uses traces & descriptions |
-| **Prompting Tips** | No | Yes (15+ best practices) |
-| **Program Understanding** | Basic | LLM-generated descriptions |
-| **Few-shot Examples** | No | Yes (auto-selected) |
+| Feature | LabeledFewShot | BootstrapFewShot | BootstrapRS | COPRO | MIPROv2 | GEPA |
+|---------|---------------|-----------------|-------------|-------|---------|------|
+| **Approach** | Direct demos | Trace bootstrapping | Random search | Iterative refinement | LLM-guided generation | Genetic evolution |
+| **Complexity** | Minimal | Moderate | Moderate | Simple | Advanced | Advanced |
+| **Best For** | Quick start | Good demos | Robust search | Quick optimization | Best results | Multi-objective |
+| **Training Data** | Labeled examples | Unlabeled OK | Unlabeled OK | Uses scores | Uses traces | Uses judge |
+| **Few-shot Examples** | Yes (direct) | Yes (bootstrapped) | Yes (searched) | No | Yes (auto-selected) | No |
+| **Pareto Frontier** | No | No | No | No | No | Yes |
 
-**When to use COPRO:**
-- Fast iteration needed
-- Simple tasks
-- Limited compute budget
+**When to use LabeledFewShot:** You have high-quality labeled examples and want quick results with no LM overhead.
 
-**When to use MIPROv2:**
-- Best possible results needed
-- Complex reasoning tasks
-- Have good training data (15+ examples recommended)
+**When to use BootstrapFewShot:** You want to automatically generate high-quality demonstrations via trace bootstrapping.
+
+**When to use BootstrapRS:** You want robust demo selection via random search over bootstrapped candidates.
+
+**When to use COPRO:** Fast iteration on instruction refinement for simple tasks.
+
+**When to use MIPROv2:** Best possible results needed with complex reasoning tasks and good training data.
+
+**When to use GEPA:** Multi-objective optimization with Pareto frontier analysis and LLM-as-judge.
 
 ---
 

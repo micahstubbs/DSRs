@@ -21,6 +21,11 @@ pub trait Evaluator: Module {
         )
     )]
     async fn evaluate(&self, examples: Vec<Example>) -> f32 {
+        let total = examples.len();
+        if total == 0 {
+            return 0.0;
+        }
+
         let predictions = match self
             .batch(
                 examples.clone(),
@@ -36,17 +41,12 @@ pub trait Evaluator: Module {
             }
         };
 
-        let total = examples.len();
-
         // Pair examples with predictions and evaluate with controlled concurrency
         let metrics: Vec<f32> = stream::iter(examples.iter().zip(predictions.iter()).enumerate())
-            .map(|(idx, (example, prediction))| {
-                let prediction = prediction.clone();
-                async move {
-                    let score = self.metric(example, &prediction).await;
-                    debug!(idx, score, "evaluation metric computed");
-                    score
-                }
+            .map(|(idx, (example, prediction))| async move {
+                let score = self.metric(example, prediction).await;
+                debug!(idx, score, "evaluation metric computed");
+                score
             })
             .buffer_unordered(Self::MAX_CONCURRENCY)
             .collect()

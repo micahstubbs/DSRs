@@ -1,6 +1,22 @@
+pub mod assertions;
+pub mod best_of_n;
+pub mod chain_of_thought;
+pub mod ensemble;
 pub mod predict;
+pub mod react;
+pub mod refine;
+pub mod retrieve;
+pub mod save_load;
 
+pub use assertions::*;
+pub use best_of_n::*;
+pub use chain_of_thought::*;
+pub use ensemble::*;
 pub use predict::*;
+pub use react::*;
+pub use refine::*;
+pub use retrieve::*;
+pub use save_load::*;
 
 use crate::{Example, LM, LmUsage, Prediction};
 use anyhow::Result;

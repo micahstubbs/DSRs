@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{collections::HashMap, ops::Index};
+use std::{collections::HashMap, collections::HashSet, ops::Index};
 
 #[derive(Serialize, Deserialize, Default, Debug, Clone)]
 pub struct Example {
@@ -20,9 +20,9 @@ impl Example {
         let output_keys = if !output_keys.is_empty() {
             output_keys
         } else if !input_keys.is_empty() {
+            let input_set: HashSet<&str> = input_keys.iter().map(|s| s.as_str()).collect();
             data.keys()
-                // ...
-                .filter(|key| !input_keys.contains(key))
+                .filter(|key| !input_set.contains(key.as_str()))
                 .cloned()
                 .collect()
         } else {
@@ -38,10 +38,18 @@ impl Example {
     }
 
     pub fn get(&self, key: &str, default: Option<&str>) -> Value {
-        self.data
-            .get(key)
-            .unwrap_or(&default.unwrap_or_default().to_string().into())
-            .clone()
+        match self.data.get(key) {
+            Some(v) => v.clone(),
+            None => match default {
+                Some(d) => Value::String(d.to_string()),
+                None => Value::String(String::new()),
+            },
+        }
+    }
+
+    /// Returns a reference to the value without cloning, if present.
+    pub fn get_ref(&self, key: &str) -> Option<&Value> {
+        self.data.get(key)
     }
 
     pub fn keys(&self) -> Vec<String> {
@@ -54,20 +62,21 @@ impl Example {
 
     pub fn set_input_keys(&mut self, keys: Vec<String>) {
         self.input_keys = keys;
-
+        let input_set: HashSet<&str> = self.input_keys.iter().map(|s| s.as_str()).collect();
         self.output_keys = self
             .data
             .keys()
-            .filter(|key| !self.input_keys.contains(key))
+            .filter(|key| !input_set.contains(key.as_str()))
             .cloned()
             .collect();
     }
 
     pub fn with_input_keys(&self, keys: Vec<String>) -> Self {
+        let key_set: HashSet<&str> = keys.iter().map(|s| s.as_str()).collect();
         let output_keys = self
             .data
             .keys()
-            .filter(|key| !keys.contains(key))
+            .filter(|key| !key_set.contains(key.as_str()))
             .cloned()
             .collect();
 
@@ -80,23 +89,25 @@ impl Example {
     }
 
     pub fn without(&self, keys: Vec<String>) -> Self {
+        use std::collections::HashSet;
+        let exclude: HashSet<&str> = keys.iter().map(|s| s.as_str()).collect();
         Self {
             data: self
                 .data
                 .iter()
-                .filter(|(key, _)| !keys.contains(key))
+                .filter(|(key, _)| !exclude.contains(key.as_str()))
                 .map(|(k, v)| (k.clone(), v.clone()))
                 .collect(),
             input_keys: self
                 .input_keys
                 .iter()
-                .filter(|key| !keys.contains(key))
+                .filter(|key| !exclude.contains(key.as_str()))
                 .cloned()
                 .collect(),
             output_keys: self
                 .output_keys
                 .iter()
-                .filter(|key| !keys.contains(key))
+                .filter(|key| !exclude.contains(key.as_str()))
                 .cloned()
                 .collect(),
             node_id: self.node_id,

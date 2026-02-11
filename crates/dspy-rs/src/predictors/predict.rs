@@ -302,7 +302,7 @@ fn output_keys_for_signature<S: Signature>(example: &Example) -> Vec<String> {
     }
 }
 
-fn input_from_example<S: Signature>(example: &Example) -> Result<S::Input>
+pub(crate) fn input_from_example<S: Signature>(example: &Example) -> Result<S::Input>
 where
     S::Input: BamlType,
 {
@@ -360,7 +360,7 @@ where
     Ok(Example::new(data, input_keys, output_keys))
 }
 
-fn prediction_from_output<S: Signature>(
+pub(crate) fn prediction_from_output<S: Signature>(
     output: &S::Output,
     lm_usage: LmUsage,
     node_id: Option<usize>,
@@ -507,6 +507,10 @@ where
     fn update_signature_instruction(&mut self, instruction: String) -> anyhow::Result<()> {
         self.instruction_override = Some(instruction);
         Ok(())
+    }
+
+    fn set_demos(&mut self, demos: Vec<Example>) -> anyhow::Result<()> {
+        <Self as MetaSignature>::set_demos(self, demos)
     }
 }
 
@@ -673,19 +677,19 @@ impl Optimizable for LegacyPredict {
             sig.update_instruction(instruction)?;
             Ok(())
         } else {
-            // If Arc is shared, we might need to clone it first?
-            // But Optimizable usually assumes exclusive access for modification.
-            // If we are optimizing, we should have ownership or mutable access.
-            // If tracing is active, `LegacyPredict` instances might be shared in Graph, but here we are modifying the instance.
-            // If we can't get mut, it means it's shared.
-            // We can clone-on-write? But MetaSignature is a trait object, so we can't easily clone it unless we implement Clone for Box<dyn MetaSignature>.
-            // However, we changed it to Arc.
-            // If we are running optimization, we probably shouldn't be tracing or the graph is already built.
-            // For now, let's error or assume we can clone if we had a way.
-            // But actually, we can't clone `dyn MetaSignature` easily without more boilerplate.
-            // Let's assume unique ownership for optimization.
             anyhow::bail!(
                 "Cannot update signature instruction: Signature is shared (Arc has multiple strong references)"
+            )
+        }
+    }
+
+    fn set_demos(&mut self, demos: Vec<Example>) -> anyhow::Result<()> {
+        if let Some(sig) = Arc::get_mut(&mut self.signature) {
+            sig.set_demos(demos)?;
+            Ok(())
+        } else {
+            anyhow::bail!(
+                "Cannot set demos: Signature is shared (Arc has multiple strong references)"
             )
         }
     }

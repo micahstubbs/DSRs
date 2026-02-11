@@ -3,6 +3,7 @@ use async_trait::async_trait;
 use foyer::{BlockEngineBuilder, DeviceBuilder, FsDeviceBuilder, HybridCache, HybridCacheBuilder};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::VecDeque;
 use tempfile;
 use tokio::sync::mpsc;
 use tracing::{debug, trace, warn};
@@ -29,7 +30,7 @@ pub trait Cache: Send + Sync {
 pub struct ResponseCache {
     handler: HybridCache<CacheKey, CacheEntry>,
     window_size: usize,
-    history_window: Vec<CacheEntry>,
+    history_window: VecDeque<CacheEntry>,
 }
 
 #[async_trait]
@@ -53,7 +54,7 @@ impl Cache for ResponseCache {
         let cache = Self {
             handler: hybrid,
             window_size: 100,
-            history_window: Vec::new(),
+            history_window: VecDeque::with_capacity(100),
         };
         debug!(
             window_size = cache.window_size,
@@ -90,9 +91,9 @@ impl Cache for ResponseCache {
             return Ok(());
         };
 
-        self.history_window.insert(0, value.clone());
+        self.history_window.push_front(value.clone());
         if self.history_window.len() > self.window_size {
-            self.history_window.pop();
+            self.history_window.pop_back();
         }
         self.handler.insert(key, value.clone());
         trace!(
@@ -113,6 +114,6 @@ impl Cache for ResponseCache {
     async fn get_history(&self, n: usize) -> Result<Vec<CacheEntry>> {
         let actual_n = n.min(self.history_window.len());
         trace!(actual_n, "cache history fetched");
-        Ok(self.history_window[..actual_n].to_vec())
+        Ok(self.history_window.iter().take(actual_n).cloned().collect())
     }
 }

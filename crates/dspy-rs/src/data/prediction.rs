@@ -22,10 +22,18 @@ impl Prediction {
     }
 
     pub fn get(&self, key: &str, default: Option<&str>) -> serde_json::Value {
-        self.data
-            .get(key)
-            .unwrap_or(&default.unwrap_or_default().to_string().into())
-            .clone()
+        match self.data.get(key) {
+            Some(v) => v.clone(),
+            None => match default {
+                Some(d) => serde_json::Value::String(d.to_string()),
+                None => serde_json::Value::String(String::new()),
+            },
+        }
+    }
+
+    /// Returns a reference to the value without cloning, if present.
+    pub fn get_ref(&self, key: &str) -> Option<&serde_json::Value> {
+        self.data.get(key)
     }
 
     pub fn get_tracked(&self, key: &str) -> crate::trace::TrackedValue {
@@ -44,9 +52,9 @@ impl Prediction {
         self.data.values().cloned().collect()
     }
 
-    pub fn set_lm_usage(&mut self, lm_usage: LmUsage) -> Self {
+    pub fn set_lm_usage(&mut self, lm_usage: LmUsage) -> &mut Self {
         self.lm_usage = lm_usage;
-        self.clone()
+        self
     }
 }
 
